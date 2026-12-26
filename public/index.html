@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BountyVault</title>
+<style>
+:root{--bg:#070604;--panel:#100d08;--panel2:#171208;--gold:#d4af37;--gold2:#f0d47a;--ink:#f3ead2;--mut:#a99c78;--line:#3a2f16;--bad:#ff7a5c;--ok:#9fd66e}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 500px at 80% -10%,#2a1f08,transparent),var(--bg);color:var(--ink);font:16px/1.5 Georgia,'Times New Roman',serif}
+header{padding:28px 5vw 8px;display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}
+h1{margin:0;font-size:44px;letter-spacing:.02em;color:var(--gold2);font-weight:600}
+h1 small{display:block;font-size:16px;color:var(--mut);letter-spacing:.14em;text-transform:uppercase}
+.tag{color:var(--mut);max-width:520px}
+main{padding:16px 5vw 60px;display:grid;grid-template-columns:1.15fr .85fr;gap:20px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+section{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:18px}
+h2{margin:0 0 12px;color:var(--gold);font-size:20px;letter-spacing:.06em;text-transform:uppercase}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;background:#0c0a06}
+.card b{color:var(--gold2)} .mut{color:var(--mut)} .mono{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;word-break:break-all}
+.pill{display:inline-block;border:1px solid var(--gold);color:var(--gold2);border-radius:999px;padding:1px 9px;font-size:12px;margin-right:6px}
+.pill.bad{border-color:var(--bad);color:var(--bad)} .pill.ok{border-color:var(--ok);color:var(--ok)}
+button{background:var(--gold);color:#171106;border:0;border-radius:8px;padding:8px 14px;font:600 14px Georgia,serif;cursor:pointer;margin:4px 6px 4px 0}
+button.ghost{background:transparent;color:var(--gold2);border:1px solid var(--gold)}
+button:hover{filter:brightness(1.12)} input,textarea,select{width:100%;background:#0c0a06;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px;margin:4px 0 10px;font:14px ui-monospace,Menlo,monospace}
+label{font-size:13px;color:var(--mut);letter-spacing:.05em;text-transform:uppercase}
+pre{white-space:pre-wrap;background:#050403;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12.5px;max-height:180px;overflow:auto}
+.due{color:var(--bad);font-weight:700}.soon{color:var(--gold2);font-weight:700}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d1608;border:1px solid var(--gold);color:var(--ink);padding:10px 18px;border-radius:10px;display:none;max-width:90vw}
+a{color:var(--gold2)}
+</style></head><body>
+<header>
+  <h1>BountyVault<small>disclosure agent</small></h1>
+  <p class="tag">Evidence in. Hash committed. Secrets scanned before anything is shared. Files live in Box, reached through the Sprites connector gateway, so the Box token never enters this machine.</p>
+</header>
+<main>
+  <div>
+    <section><h2>Disclosure timeline</h2><div id="cases">Loading…</div></section>
+    <section style="margin-top:20px"><h2>New case</h2>
+      <label>Title</label><input id="c-title" placeholder="Finding title">
+      <label>Program</label><input id="c-program" placeholder="Program or vendor">
+      <label>Severity</label><select id="c-sev"><option>Critical</option><option selected>High</option><option>Medium</option><option>Low</option></select>
+      <label>Follow-up due</label><input id="c-follow" type="date">
+      <label>Embargo ends</label><input id="c-embargo" type="date">
+      <button onclick="addCase()">Add case</button>
+    </section>
+  </div>
+  <div>
+    <section><h2>Connector proof</h2><div id="connector">Checking gateway…</div></section>
+    <section style="margin-top:20px"><h2>Evidence intake</h2>
+      <label>Filename</label><input id="e-name" value="report.md">
+      <label>Report text</label><textarea id="e-content" rows="7" placeholder="Paste report or PoC transcript. It is hashed and scanned on intake."></textarea>
+      <button onclick="addEvidence()">Hash, scan, store</button>
+      <div id="evidence"></div>
+    </section>
+    <section style="margin-top:20px"><h2>Audit log</h2><div id="audit" class="mono"></div></section>
+  </div>
+</main>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',4200)}
+async function api(path,opts){const r=await fetch(path,opts);const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+function dueLabel(d){if(!d)return'';const days=Math.round((new Date(d)-new Date(new Date().toDateString()))/864e5);
+  if(days<0)return ' <span class="due">'+(-days)+'d overdue</span>';if(days===0)return ' <span class="due">due today</span>';
+  if(days<=3)return ' <span class="soon">in '+days+'d</span>';return ' <span class="mut">in '+days+'d</span>'}
+async function load(){
+  const s=await api('/api/state');
+  $('cases').innerHTML=s.cases.map(c=>`<div class="card"><b>${esc(c.title)}</b> ${c.demo?'<span class="pill">demo</span>':''}<br>
+    <span class="pill">${esc(c.severity)}</span><span class="pill">${esc(c.status)}</span><span class="mut">${esc(c.program)}</span><br>
+    <span class="mut">Submitted</span> ${esc(c.submittedAt||'not yet')} · <span class="mut">Follow-up</span> ${esc(c.followUpDue||'-')}${dueLabel(c.followUpDue)} · <span class="mut">Embargo ends</span> ${esc(c.embargoAt||'-')}${dueLabel(c.embargoAt)}<br>
+    <button class="ghost" onclick="setStatus('${c.id}','submitted')">Mark submitted</button>
+    <button class="ghost" onclick="setStatus('${c.id}','awaiting-reply')">Awaiting reply</button>
+    <button class="ghost" onclick="setStatus('${c.id}','paid')">Paid</button>
+    <button class="ghost" onclick="setStatus('${c.id}','disclosed')">Disclosed</button></div>`).join('')||'<p class="mut">No cases yet.</p>';
+  const cn=s.connector;
+  $('connector').innerHTML=cn.connected
+    ?`<span class="pill ok">Box connector live</span><p class="mono">gateway: ${esc(cn.base)}<br>source: ${esc(cn.source)}<br>Authorization header sent by this app: never</p>
+      <p class="mut">The gateway identifies this Sprite and attaches the Box credential itself. Secret-shaped env vars on this machine: ${cn.secretEnvVarNamesOnSprite.length?esc(cn.secretEnvVarNamesOnSprite.join(', ')):'none'}.</p>
+      <button onclick="listBox()">List Box root folder</button><div id="boxlist"></div>`
+    :`<span class="pill bad">Local fallback</span><p class="mut">${esc(cn.source)}. Evidence is stored on this machine only and shares are labeled local. On the Sprite, connect Box in the Fly dashboard and grant this Sprite access, then reload.</p>
+      <p class="mono">Authorization header sent by this app: never<br>Secret-shaped env vars here: ${cn.secretEnvVarNamesOnSprite.length?esc(cn.secretEnvVarNamesOnSprite.join(', ')):'none'}</p>`;
+  $('evidence').innerHTML=s.evidence.map(e=>`<div class="card"><b>${esc(e.filename)}</b> ${e.demo?'<span class="pill">demo</span>':''}
+    ${e.clean?'<span class="pill ok">scanner clean</span>':'<span class="pill bad">'+e.findings.length+' secret finding(s), share blocked</span>'}<br>
+    <span class="mono">sha256 ${esc(e.sha256)}</span>
+    ${e.findings.length?'<pre>'+e.findings.map(f=>'line '+f.line+': '+esc(f.type)+' '+esc(f.preview)).join('\n')+'</pre>':''}
+    <pre>${esc(e.content.slice(0,600))}</pre>
+    ${e.shared?'<p class="mut">Shared '+esc(e.shared.at)+' via '+esc(e.shared.mode)+(e.shared.sharedLink?' · <a href="'+esc(e.shared.sharedLink)+'">Box shared link</a>':'')+(e.shared.note?' · '+esc(e.shared.note):'')+'</p>':''}
+    ${e.findings.length?`<button onclick="act('${e.id}','redact')">Redact secrets</button>`:''}
+    <button onclick="act('${e.id}','share')">Share to Box</button>
+    <button class="ghost" onclick="act('${e.id}','verify')">Verify hash</button></div>`).join('');
+  $('audit').innerHTML=s.audit.map(a=>esc(a.at)+' '+esc(a.action)+' - '+esc(a.detail)).join('<br>');
+}
+async function listBox(){try{const j=await api('/api/box/list');$('boxlist').innerHTML='<pre>'+esc(JSON.stringify(j,null,2))+'</pre>'}catch(e){toast(e.message)}}
+async function addCase(){try{await api('/api/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:$('c-title').value,program:$('c-program').value,severity:$('c-sev').value,followUpDue:$('c-follow').value||null,embargoAt:$('c-embargo').value||null})});toast('Case added');load()}catch(e){toast(e.message)}}
+async function setStatus(id,status){const body={status};if(status==='submitted')body.submittedAt=new Date().toISOString().slice(0,10);
+  try{await api('/api/cases/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});load()}catch(e){toast(e.message)}}
+async function addEvidence(){try{const e=await api('/api/evidence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:$('e-name').value,content:$('e-content').value})});
+  toast(e.clean?'Stored, scanner clean':'Stored, '+e.findings.length+' secret finding(s): share blocked');load()}catch(e){toast(e.message)}}
+async function act(id,action){try{const j=await api('/api/evidence/'+id+'/'+action,{method:'POST'});
+  toast(action==='verify'?(j.matches?'Hash matches commitment':'HASH MISMATCH'):action==='redact'?'Redacted copy created, findings now '+j.findings.length:'Shared via '+j.shared.mode);load()}catch(e){toast(e.message);load()}}
+load().catch(e=>toast(e.message));
+</script></body></html>
