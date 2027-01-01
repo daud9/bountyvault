@@ -130,3 +130,13 @@ Optional env: `PORT` (default 8080), `BOX_FOLDER_ID` (default Box root
    commitment to exactly what was shared.
 6. **List Box root folder** to show the file sitting in Box, put there by
    a machine that never held the Box token.
+
+## Hack-mas submission
+
+- Live: https://bountyvault-camtn.sprites.app
+- Code: https://github.com/daud9/bountyvault
+- Agent: BountyVault, personal disclosure agent on a Fly Sprite, Box via
+  Sprites connector (token never enters the Sprite).
+- Demo flow: leaky transcript share blocked 409 by secret scanner,
+  one-click redaction, clean copy hash-verified and shared to Box through
+  the connector gateway, full audit log.
